@@ -200,6 +200,58 @@ VARIANTS = [
 ]
 
 
+# ---- legacy DEC Special Graphics aliases -----------------------------------
+
+# The source font already draws 7 of the DEC Special Graphics / VT100
+# Technical Manual Table 3-9 glyphs -- but only at their "old" location: the
+# C0 control-code range (U+0000-U+001F), where Slavinsky's original ROM
+# extraction apparently parked a second character-ROM page rather than at any
+# Unicode codepoint a terminal emulator would actually query. Identified by
+# eye against a rendered contact sheet of that range, then matched to their
+# Table 3-9 names (not guessed): each key is the correct modern Unicode target
+# a VT100/VT220 emulator's DEC Special Graphics decoder (e.g. termcore's
+# decSpecialGraphics()) actually looks up; each value is the legacy C0
+# codepoint whose existing glyph should be aliased there. Two Table 3-9
+# glyphs at this same old-ROM-page location -- degree (was at U+0007) and
+# plus/minus (U+0008) -- are deliberately not listed here: they already sit at
+# their correct Latin-1 codepoints (U+00B0, U+00B1) via the normal accented-
+# Latin glyph set, so no alias is needed. A further old-location glyph at
+# U+0002 didn't match any Table 3-9 shape by eye (an unrelated/undefined ROM
+# slot, not checkerboard -- checkerboard already has its own correct new
+# glyph at U+2592 via glyphs/blocks.txt) and is left alone.
+#
+# Purely additive: this maps an *additional* cmap entry to each existing
+# glyph by name, alongside its original C0 codepoint (left untouched -- not
+# this fix's concern, and removing it isn't necessary for the new codepoint
+# to resolve correctly).
+LEGACY_GRAPHICS_ALIASES: dict[int, int] = {
+    0x25C6: 0x0001,  # ◆ diamond            <- Table 3-9 '`' (0x60)
+    0x2409: 0x0003,  # ␉ horizontal tab     <- Table 3-9 'b' (0x62)
+    0x240A: 0x0006,  # ␊ line feed          <- Table 3-9 'e' (0x65)
+    0x240B: 0x000A,  # ␋ vertical tab       <- Table 3-9 'i' (0x69)
+    0x240C: 0x0004,  # ␌ form feed          <- Table 3-9 'c' (0x63)
+    0x240D: 0x0005,  # ␍ carriage return    <- Table 3-9 'd' (0x64)
+    0x2424: 0x0009,  # ␤ new line           <- Table 3-9 'h' (0x68)
+}
+
+
+def _apply_legacy_graphics_aliases(font: TTFont) -> int:
+    """Adds each LEGACY_GRAPHICS_ALIASES target codepoint as a second cmap
+    entry pointing at the glyph its old C0 codepoint already uses. Must run
+    before DSL glyphs are added (harmless if it didn't -- none of the 7
+    targets are DSL-defined -- but keeps the "which codepoints already have a
+    glyph" check in build_variant() accurate either way)."""
+    cmap = font.getBestCmap()
+    applied = 0
+    for target_cp, source_cp in LEGACY_GRAPHICS_ALIASES.items():
+        glyph_name = cmap.get(source_cp)
+        if glyph_name is None:
+            continue  # source glyph missing -- nothing to alias
+        _add_cmap_mapping(font, target_cp, glyph_name)
+        applied += 1
+    return applied
+
+
 # ---- glyph rendering -------------------------------------------------------
 
 def _glyph_postscript_name(g: DslGlyph) -> str:
@@ -399,6 +451,7 @@ def build_variant(variant: Variant) -> Path:
         raise FileNotFoundError(f"glyph dir missing: {GLYPH_DIR}")
 
     font = TTFont(SOURCE_TTF)
+    aliased = _apply_legacy_graphics_aliases(font)
     dsl_glyphs = sorted(load_all(GLYPH_DIR), key=lambda g: g.codepoint)
 
     kept_as_is = _rebuild_source_glyphs(font, variant.mode)
@@ -436,6 +489,7 @@ def build_variant(variant: Variant) -> Path:
 
     print(
         f"[{variant.mode.name:>7}] added {added} DSL glyphs, "
+        f"{aliased} legacy graphics aliases, "
         f"{kept_as_is} source glyphs passthrough",
         file=sys.stderr,
     )

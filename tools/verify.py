@@ -21,6 +21,8 @@ REQUIRED_CODEPOINTS = {
     0x2264, 0x2265, 0x2260, 0x03C0,  # math
     0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D,  # dashes + smart quotes
     0x2022, 0x2026, 0x2122,  # bullet, ellipsis, trademark
+    0x25C6,  # ◆ diamond -- aliased from its legacy C0 slot, see build_font.py
+    0x2409, 0x240A, 0x240B, 0x240C, 0x240D, 0x2424,  # ␉␊␋␌␍␤ control pictures (same)
 }
 
 # Existing coverage that must survive the rebuild.
